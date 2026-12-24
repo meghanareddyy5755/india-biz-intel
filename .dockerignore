@@ -1,0 +1,14 @@
+.venv/
+venv/
+frontend/
+data/
+.git/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*.db
+*.xlsx
+*.csv
+.env
+.env.*
+!.env.example
