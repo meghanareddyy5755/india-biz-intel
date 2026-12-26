@@ -23,11 +23,12 @@ def _build_base_query(
     if params.city:
         stmt = stmt.where(func.lower(Business.city) == params.city.strip().lower())
     if params.locality:
-        loc_pattern = f"%{params.locality.strip().lower()}%"
+        loc_pattern = f"%{params.locality.strip()}%"
         stmt = stmt.where(
             or_(
-                func.lower(func.coalesce(Business.locality, "")).like(loc_pattern),
-                func.lower(func.coalesce(Business.complete_address, "")).like(loc_pattern),
+                Business.locality.ilike(loc_pattern),
+                Business.complete_address.ilike(loc_pattern),
+                Business.business_name.ilike(loc_pattern),
             )
         )
     if params.pin_code:
@@ -207,11 +208,12 @@ def _count_flagged_suppressed(session: Session, params: BusinessFilterParams) ->
     if params.state:
         stmt = stmt.where(func.lower(Business.state) == params.state.strip().lower())
     if params.locality:
-        loc_pattern = f"%{params.locality.strip().lower()}%"
+        loc_pattern = f"%{params.locality.strip()}%"
         stmt = stmt.where(
             or_(
-                func.lower(func.coalesce(Business.locality, "")).like(loc_pattern),
-                func.lower(func.coalesce(Business.complete_address, "")).like(loc_pattern),
+                Business.locality.ilike(loc_pattern),
+                Business.complete_address.ilike(loc_pattern),
+                Business.business_name.ilike(loc_pattern),
             )
         )
     return int(session.execute(stmt).scalar_one() or 0)

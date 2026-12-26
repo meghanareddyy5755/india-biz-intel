@@ -254,8 +254,15 @@ export function DirectoryWorkspace() {
           : ["cafe", "gym", "restaurant", "clinic", "salon", "hotel"],
         limit: filters.state && !filters.city ? 5000 : 1500,
       });
+      const clearedVerified = filters.verified_only;
+      if (clearedVerified) {
+        setFilters((prev) => ({ ...prev, verified_only: false, page: 1 }));
+      }
+      const verifiedNote = clearedVerified
+        ? ' • Cleared "Verified only" so new records appear immediately'
+        : "";
       setExportToast(
-        `Loaded ${resp.added_count} new businesses for ${resp.location_label} via ${resp.source_mode} (${resp.duplicates_merged} duplicates merged, ${resp.total_in_region} total in region)`
+        `Loaded ${resp.added_count} new businesses for ${resp.location_label} via ${resp.source_mode} (${resp.duplicates_merged} duplicates merged, ${resp.total_in_region} total in region${verifiedNote})`
       );
       setReloadToken((v) => v + 1);
     } catch (err: unknown) {

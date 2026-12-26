@@ -202,3 +202,34 @@ def test_all_sort_fields(client: TestClient, db_session: Session) -> None:
     # location & category return valid 200 responses
     assert client.get("/api/v1/businesses", params={"sort_by": "location", "sort_order": "asc"}).status_code == 200
     assert client.get("/api/v1/businesses", params={"sort_by": "category", "sort_order": "asc"}).status_code == 200
+
+
+def test_sub_locality_matches_address_and_name(client: TestClient, db_session: Session) -> None:
+    """Micro-localities inside PIN 500075 match even when PIN fallback labeled locality='Kokapet'."""
+    db_session.add(
+        Business(
+            business_name="Gandipet Lake Cafe",
+            normalized_name="gandipet lake cafe",
+            category="cafe",
+            complete_address="Aziznagar Main Rd, Gandipet, Hyderabad 500075",
+            locality="Kokapet",
+            city="Hyderabad",
+            state="Telangana",
+            pin_code="500075",
+            primary_source="overture_maps",
+            source_license="CDLA-Permissive-2.0",
+            attribution_text="Overture Maps Foundation",
+        )
+    )
+    db_session.commit()
+
+    # Matches micro-locality inside complete_address
+    r_aziz = client.get("/api/v1/businesses", params={"locality": "aziznagar"})
+    assert r_aziz.status_code == 200
+    assert r_aziz.json()["total"] == 1
+    assert r_aziz.json()["items"][0]["business_name"] == "Gandipet Lake Cafe"
+
+    # Matches micro-locality inside complete_address / business_name (mixed case)
+    r_gand = client.get("/api/v1/businesses", params={"locality": "Gandipet"})
+    assert r_gand.status_code == 200
+    assert r_gand.json()["total"] == 1

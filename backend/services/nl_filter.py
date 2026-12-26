@@ -470,7 +470,11 @@ def translate_nl_query(
     owns_client = http_client is None
     client = http_client or httpx.Client(timeout=15.0)
     try:
-        resp = client.post(endpoint, params={"key": key}, json=body)
+        resp = client.post(
+            endpoint,
+            headers={"x-goog-api-key": key},
+            json=body,
+        )
         resp.raise_for_status()
         parsed_dict = _extract_gemini_json(resp.json())
         filters = NLFilterOutput.model_validate(parsed_dict)
@@ -480,8 +484,31 @@ def translate_nl_query(
             filters=filters,
             applied_chips=build_filter_chips(filters),
         )
+    except httpx.HTTPStatusError as exc:
+        status_code = exc.response.status_code
+        snippet = exc.response.text.replace(key, "[REDACTED]").replace("\n", " ").strip()[:400]
+        logger.warning(
+            "Gemini NL-to-filter HTTP %s (model=%s): %s; falling back to deterministic parser",
+            status_code,
+            target_model,
+            snippet,
+        )
+        filters = parse_deterministic_nl_filter(query)
+        return NLFilterResponse(
+            query=query,
+            engine="deterministic_fallback",
+            filters=filters,
+            applied_chips=build_filter_chips(filters),
+            warning=f"Gemini unavailable (HTTP {status_code}); used deterministic fallback.",
+        )
     except Exception as exc:
-        logger.warning("Gemini NL-to-filter failed (%s); falling back to deterministic parser", exc)
+        safe_err = str(exc).replace(key, "[REDACTED]")
+        logger.warning(
+            "Gemini NL-to-filter failed (model=%s, %s: %s); falling back to deterministic parser",
+            target_model,
+            type(exc).__name__,
+            safe_err,
+        )
         filters = parse_deterministic_nl_filter(query)
         return NLFilterResponse(
             query=query,

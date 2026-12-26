@@ -156,6 +156,7 @@ def test_nl_filter_endpoint_and_meta_and_cors(
     assert list_resp.json()["total"] == 1
     assert list_resp.json()["items"][0]["business_name"] == "Bean Board Kokapet"
 
+    # Confirm /meta endpoint works
     meta_resp = client.get("/api/v1/businesses/meta")
     assert meta_resp.status_code == 200
     meta = meta_resp.json()
@@ -164,3 +165,38 @@ def test_nl_filter_endpoint_and_meta_and_cors(
     assert meta["with_website"] == 1
     assert meta["verified_count"] == 1
     assert "Hyderabad" in meta["cities"]
+
+
+def test_gemini_http_error_logs_diagnostics_without_key(caplog) -> None:
+    secret_key = "AIzaSy-SUPER-SECRET-TEST-KEY-98765"
+    seen_headers: dict[str, str] = {}
+    seen_url: list[str] = []
+
+    def error_handler(request: httpx.Request) -> httpx.Response:
+        seen_headers.update(dict(request.headers))
+        seen_url.append(str(request.url))
+        return httpx.Response(
+            404,
+            text='{"error":{"code":404,"message":"models/gemini-bad is not found"}}',
+        )
+
+    with caplog.at_level("WARNING", logger="backend.services.nl_filter"):
+        with httpx.Client(transport=httpx.MockTransport(error_handler)) as mock_client:
+            resp = translate_nl_query(
+                "Cafes in Kokapet",
+                api_key=secret_key,
+                model="gemini-bad",
+                http_client=mock_client,
+            )
+
+    assert resp.engine == "deterministic_fallback"
+    assert resp.warning == "Gemini unavailable (HTTP 404); used deterministic fallback."
+    # Key passed via header only, never in URL query string
+    assert seen_headers.get("x-goog-api-key") == secret_key
+    assert secret_key not in seen_url[0]
+    assert "key=" not in seen_url[0]
+    # Logs contain exact HTTP status and body snippet, never the secret key
+    combined_logs = " ".join(r.getMessage() for r in caplog.records)
+    assert "HTTP 404" in combined_logs
+    assert "models/gemini-bad is not found" in combined_logs
+    assert secret_key not in combined_logs
